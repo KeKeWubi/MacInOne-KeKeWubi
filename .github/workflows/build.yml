@@ -41,9 +41,11 @@ jobs:
       - name: 包内容自检
         run: |
           set -euo pipefail
-          APP="build/Build/Products/Release/可可五笔.app"
+          # 必须用绝对路径：下面要 cd 进 SharedSupport，相对路径会解析不到
+          APP="$(pwd)/build/Build/Products/Release/可可五笔.app"
           EXE="$APP/Contents/MacOS/可可五笔"
           SS="$APP/Contents/SharedSupport"
+          test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
 
           test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
           test -f "$APP/Contents/Resources/RimeIcon.icns" || { echo "❌ 缺 RimeIcon.icns"; exit 1; }
@@ -82,14 +84,17 @@ jobs:
         run: |
           # 注意：这里不用 set -e —— 诊断命令（find/cat）失败不能把整步提前掐死
           set -uo pipefail
-          APP="build/Build/Products/Release/可可五笔.app"
+          # 必须用绝对路径：下面要 cd 进 SharedSupport，相对路径会解析不到
+          APP="$(pwd)/build/Build/Products/Release/可可五笔.app"
           EXE="$APP/Contents/MacOS/可可五笔"
           SS="$APP/Contents/SharedSupport"
+          test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
           rm -rf "$HOME/Library/Rime"
           echo "== 二进制能不能跑："
           "$EXE" --help | head -3 || echo "（--help 失败）"
           echo "== 部署（cd 到 SharedSupport，跟用户实际启动时的 cwd 一致）"
-          ( cd "$SS" && perl -e 'alarm 600; exec @ARGV' "$EXE" --build )
+          # perl -w：exec 失败时要报错（不报错的话 perl 照样退出 0，看着像"跑过但没产出"）
+          ( cd "$SS" && perl -we 'alarm 600; exec @ARGV' "$EXE" --build )
           code=$?
           echo "--build 退出码：$code"
           echo "== --build 打点："
