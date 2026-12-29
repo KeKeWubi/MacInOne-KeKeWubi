@@ -48,6 +48,8 @@ librime: $(RIME_DEPS)
 	$(MAKE) copy-rime-binaries
 
 copy-rime-binaries:
+	# lib/ 与 bin/ 是空目录、git 不跟踪，CI 干净检出时不存在，先建出来
+	mkdir -p lib bin
 	cp -L $(RIME_LIB_DIR)/$(RIME_LIBRARY_FILE_NAME) lib/
 	cp -pR $(RIME_LIB_DIR)/rime-plugins lib/
 	cp $(RIME_BIN_DIR)/rime_deployer bin/
