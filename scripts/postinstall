@@ -35,9 +35,14 @@ echo "postinstall: ${keke_app_root}"
 
 "${keke_executable}" --register-input-source
 
-if [ -z "${RIME_NO_PREBUILD}" ]; then
-    # 预编译要把 SharedSupport 当工作目录（opencc 等资源用相对路径）
-    ( cd "${rime_shared_data_path}" && "${keke_executable}" --build )
+if [ -z "${RIME_NO_PREBUILD}" ] && [ -n "${login_user}" ] &&
+   [ "${login_user}" != "root" ] && [ "${login_user}" != "loginwindow" ]; then
+    # 上游是直接以 root 跑 --build，产物会落到 /var/root/Library/Rime，对真正的用户没用；
+    # 这里改成以登录用户身份跑，预编译才落在 ${login_user} 的 ~/Library/Rime 里。
+    # 预编译要把 SharedSupport 当工作目录（opencc 等资源用相对路径）。
+    ( cd "${rime_shared_data_path}" &&
+      /usr/bin/sudo -u "${login_user}" "${keke_executable}" --build ) || \
+        echo "postinstall: 预编译失败（不影响安装，首次启动时还会再编译一次）" >&2
 fi
 
 /usr/bin/sudo -u "${login_user}" "${keke_executable}" --enable-input-source
