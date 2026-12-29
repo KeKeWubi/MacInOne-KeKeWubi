@@ -73,6 +73,8 @@ git fetch upstream && git merge upstream/master
 
 **为什么把 plum 收进仓库**：上游把 plum 做成 git 子模块，只在 `rime-install` 时用；随仓库提供后，clone 下来不用 `--recurse-submodules` 也能构建。
 
+**librime 的头文件怎么来**：Swift 桥接头要 `rime_api_stdbool.h`、`rime/key_table.h`，`MacOSKeyCodes.swift` 要 `X11/keysym.h`，这些都在 librime 源码树里，预编译包的 `dist/include` 只有 4 个 API 头。上游靠 `librime` git 子模块提供；但本仓库是 SHA-256 对象格式，索引里存不了 40 位的子模块 gitlink（`git update-index --cacheinfo 160000,...` 直接报错），所以 `action-install.sh` 就地下载同一 commit（`a251145`）的源码快照，只铺 `include/` 和 `src/` 两棵头文件树，不参与编译。
+
 **为什么配置是快照、不在构建时拉取**：同一个 commit 出的包内容必须一致。要更新配置就跑 `tools/keke-sync.sh`（按 `data/keke/SOURCE` 锁定的 commit 同步），然后提交。
 
 ## 构建与发版
