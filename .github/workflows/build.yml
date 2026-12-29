@@ -20,9 +20,15 @@ jobs:
       SQUIRREL_BUNDLED_RECIPES: 'lotem/rime-octagram-data lotem/rime-octagram-data@hant'
       ARCHS: 'arm64 x86_64'
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      # 本仓库是 SHA-256 对象格式：actions/checkout 会 git init 出一个 sha1 仓库，
+      # 随后 fetch 报 "mismatched algorithms: client sha1; server sha256"（已实测）。
+      # 改用 git clone —— 它会跟随服务端的对象格式。
+      - name: 检出代码
+        run: |
+          set -euo pipefail
+          git clone --quiet "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git checkout --quiet "${GITHUB_SHA}"
+          git log --oneline -3
 
       - name: 编译环境
         run: |

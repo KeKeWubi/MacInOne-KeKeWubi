@@ -62,6 +62,8 @@ rm -rf ~/Library/Rime
 └─ tools/gen_icon.py        从 WeaselSetup.ico 重绘图标
 ```
 
+**仓库是 SHA-256 对象格式**：GitHub 上这个仓库用的是 SHA-256，所以 CI 里不能用 `actions/checkout`（它会 `git init` 出 SHA-1 仓库，fetch 时直接报 `mismatched algorithms`），改成手动 `git clone`。克隆这个仓库需要 git ≥ 2.29。
+
 **为什么不是 fork**：本仓库在鼠须管 1.1.2（`876adeb`）的历史之上直接提交，保留完整渊源，但不是 GitHub 的 fork——这样 Issues 默认可用，也不受 fork 网络的限制。要跟上游同步，加个 remote 就行：
 
 ```sh
