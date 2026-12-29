@@ -1,0 +1,100 @@
+patch:
+ #输入法切换列表，若您确认“不”用某种方案，按以下方法注释掉方案，对应的方案文件（schema）、词典文件（dict）和索引文件（idx）可手动删除
+  schema_list:
+    - schema: keke_wubi_86  #在本行代码最前加个#可以不使用本五笔方案
+    - schema: keke_wubi_98  #在本行代码最前加个#可以不使用本五笔方案
+    - schema: keke_wubi_nc  #在本行代码最前加个#可以不使用本五笔方案
+
+  # 菜单与界面
+  menu:
+    page_size: 6    #设置每页候选显示的词条数量,可设 1~10,若大于10,影响使用数字键字选择
+  switcher:
+    hotkeys:
+      - "Control+grave"
+      - "Control+Shift+grave"
+      - "F4"
+      - "Control+0"
+      - "Shift+Control+0"
+    abbreviate_options: true
+    caption: "【 可可五笔设置 】"
+    option_list_separator: "｜"
+
+  ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+      Caps_Lock: commit_code
+      Shift_L: noop      #左Shift交给 lua_processor@*keke_wubi_shift_modes（英文直通模式）
+      Shift_R: noop      #右Shift交给 lua_processor@*keke_wubi_shift_modes 处理（英文提示模式）
+      Control_L: noop
+      Control_R: noop
+    inline_ascii: true
+
+
+  key_binder:
+    bindings:
+      - when:   always
+        accept: Control+period
+        toggle: ascii_punct
+      - when:   has_menu
+        accept: semicolon
+        send:    2
+      - when:   has_menu
+        accept: apostrophe
+        send:    3
+      - when:   paging
+        accept: minus    #上翻页键： - 号，用单词 minus ；若想改逗号用 comma
+        send:   Page_Up
+      - when:   has_menu
+        accept: equal    #下翻页键： = 号，用单词 equal ；若想改句号用 period
+        send:   Page_Down
+
+      # 人民币大写：先按「;」进入临时英文模式后直接打数字，空格上屏人民币大写、回车照旧上屏原数字，
+      # 所以小键盘的数字键要参与编码（;888.88 → 空格）。小键盘的回车是上屏人民币大写，主回车键默认是编码上屏（修改要参考后面的 “定义主回车键功能”）
+      - when: composing
+        accept: KP_0
+        send: 0
+      - when: composing
+        accept: KP_1
+        send: 1
+      - when: composing
+        accept: KP_2
+        send: 2
+      - when: composing
+        accept: KP_3
+        send: 3
+      - when: composing
+        accept: KP_4
+        send: 4
+      - when: composing
+        accept: KP_5
+        send: 5
+      - when: composing
+        accept: KP_6
+        send: 6
+      - when: composing
+        accept: KP_7
+        send: 7
+      - when: composing
+        accept: KP_8
+        send: 8
+      - when: composing
+        accept: KP_9
+        send: 9
+      - when: composing
+        accept: KP_Decimal
+        send: period
+      - when: has_menu
+        accept: KP_Enter
+        send: space
+
+      #定义主回车键功能：1 首选上屏，2 编码清屏，3 编码上屏（rime默认）。把下面两行中的某一行开头的 # 去掉即启用该档，两行都保留 # 就是第 3 档 编码上屏。
+      #- { when: has_menu, accept: Return, send: space }     #第1档 首选上屏：有候选→高亮项上屏；无候选→回落为编码上屏
+      #- { when: composing, accept: Return, send: Escape }   #第2档 编码清屏：只要有编码就清（含半截码）；Escape 必须配 composing 才清得干净
+
+  recognizer:
+    patterns:
+      email: "^[-_.0-9A-Za-z]+@.*$"
+      uppercase: "[A-Z][-_+.'0-9A-Za-z]*$"
+      url: "^(?:www\\.|mailto:|file:|ftp[:./]|localhost)[a-zA-Z0-9_\\-./%&=?#~+@]*$"
+      phrase: "^'"
+      cmd: "^(help|conf|conv|date|time|week)$"

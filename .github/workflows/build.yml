@@ -1,0 +1,133 @@
+name: build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Rime.icon（Icon Composer 资源包）需要 Xcode 26，所以固定在 macos-26 上跑
+    runs-on: macos-26
+    permissions:
+      contents: write   # 更新 nightly 预发行需要
+    env:
+      SQUIRREL_BUNDLED_RECIPES: 'lotem/rime-octagram-data lotem/rime-octagram-data@hant'
+      ARCHS: 'arm64 x86_64'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 编译环境
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: 编译并打包
+        run: ./action-build.sh archive
+
+      - name: 包内容自检
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release/可可五笔.app"
+          EXE="$APP/Contents/MacOS/可可五笔"
+          SS="$APP/Contents/SharedSupport"
+
+          test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
+          test -f "$APP/Contents/Resources/RimeIcon.icns" || { echo "❌ 缺 RimeIcon.icns"; exit 1; }
+          test -f "$APP/Contents/Resources/Assets.car" || { echo "❌ 缺 Assets.car（图标没编进去）"; exit 1; }
+
+          plist="$APP/Contents/Info.plist"
+          for kv in "CFBundleIdentifier:kim.keke.InputMethod.KeKeWuBi" \
+                    "TISInputSourceID:kim.keke.InputMethod.KeKeWuBi" \
+                    "InputMethodConnectionName:KeKeWuBi_Connection" \
+                    "CFBundleName:可可五笔"; do
+            key="${kv%%:*}"; want="${kv#*:}"
+            got="$(/usr/libexec/PlistBuddy -c "Print :${key}" "$plist")"
+            if [ "$got" != "$want" ]; then echo "❌ ${key} = ${got}，期望 ${want}"; exit 1; fi
+          done
+          if /usr/libexec/PlistBuddy -c "Print :SUFeedURL" "$plist" 2>/dev/null; then
+            echo "❌ 还留着 Sparkle 的更新源"; exit 1
+          fi
+          echo "✅ Info.plist 品牌/标识检查通过"
+
+          schemas="$(cd "$SS" && ls *.schema.yaml)"
+          echo "方案清单：" $schemas
+          if echo "$schemas" | grep -vq '^keke_wubi_'; then
+            echo "❌ SharedSupport 里还有非可可方案"; exit 1
+          fi
+          for f in keke_wubi_86.schema.yaml keke_wubi_98.schema.yaml keke_wubi_nc.schema.yaml \
+                   keke_wubi_pinyin.schema.yaml default.custom.yaml squirrel.custom.yaml \
+                   lua/keke_wubi_fuzzy_z.lua lua/keke_fuzzy_z_86.idx \
+                   keke_wubi_dict/keke_wubi_86_common.dict.yaml; do
+            test -e "$SS/$f" || { echo "❌ SharedSupport 缺 ${f}"; exit 1; }
+          done
+          echo "✅ SharedSupport 内容检查通过"
+
+      - name: 部署自检（真跑一次 rime 部署）
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release/可可五笔.app"
+          EXE="$APP/Contents/MacOS/可可五笔"
+          SS="$APP/Contents/SharedSupport"
+          rm -rf "$HOME/Library/Rime"
+          cd "$SS"
+          # 600 秒硬超时：一旦部署卡住，别让 job 挂 6 小时
+          perl -e 'alarm 600; exec @ARGV' "$EXE" --build || echo "⚠️ --build 返回非 0（看下面的产物判断）"
+          echo "--- 产物："
+          find "$HOME/Library/Rime" "$SS" -name '*.bin' 2>/dev/null | head -40
+          if find "$HOME/Library/Rime" -name 'keke_wubi_86.table.bin' | grep -q .; then
+            echo "✅ 可可五笔 86 方案已成功编译到用户目录"
+          else
+            echo "❌ 没找到 keke_wubi_86.table.bin，部署失败"
+            echo "--- 部署日志："
+            cat "$HOME/Library/Rime/build.log" 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: 整理 nightly 产物
+        if: github.ref == 'refs/heads/master'
+        run: |
+          set -euo pipefail
+          cd package
+          pkg="$(ls KeKeWuBi-*.pkg | grep -v nightly | head -n 1)"
+          mv "$pkg" KeKeWuBi-nightly.pkg
+          shasum -a 256 KeKeWuBi-nightly.pkg | tee KeKeWuBi-nightly.pkg.sha256
+          ls -lh KeKeWuBi-nightly.pkg*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeKeWuBi-macOS-pkg
+          path: |
+            package/KeKeWuBi-*.pkg
+            package/KeKeWuBi-*.sha256
+
+      # 只有一个滚动 tag：nightly。每次 master 更新覆盖同名产物，不再一个版本一个 tag。
+      - name: 更新 nightly 预发行
+        if: github.ref == 'refs/heads/master'
+        uses: ncipollo/release-action@v1
+        with:
+          tag: nightly
+          name: Nightly 构建
+          prerelease: true
+          allowUpdates: true
+          replacesArtifacts: true
+          removeArtifacts: false
+          artifacts: "package/KeKeWuBi-nightly.pkg,package/KeKeWuBi-nightly.pkg.sha256"
+          body: |
+            ## 可可五笔 macOS 版 · Nightly
+
+            每次 master 有新提交就覆盖这一页的产物，**不是正式版本**。
+
+            - 提交：`${{ github.sha }}`
+            - 改动：${{ github.event.head_commit.message }}
+            - 安装包：`KeKeWuBi-nightly.pkg`，同目录 `.sha256` 可校验
+            - **未签名**，首次打开要在「系统设置 → 隐私与安全性」里放行；装完注销一次
+            - 需要 macOS 13 以上；不要和官方鼠须管并存
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,100 @@
+schema:
+  schema_id: "keke_wubi_98"
+  name: "可可五笔 - 98版"
+  version: "1.0"
+  dependencies:
+    - keke_wubi_pinyin   #依赖方案：用于编译拼音词典
+  icon: "img/zh.ico"
+  ascii_icon: "img/en.ico"
+  half_icon: "img/ban.ico"
+  full_icon: "img/quan.ico"
+  author:
+    - 苏轲 <iSuke@msn.com>
+  description: |
+    可可五笔<https://keke.kim/>移植
+
+engine:
+  processors:
+    - lua_processor@*keke_wubi_semicolon_en  #分号临时英文：纯直通敲网址/邮箱/路径，Enter上屏；连按两个分号出全角分号
+    - lua_processor@*keke_wubi_shift_modes  #Shift英文双模式：左Shift英文直通 / 右Shift英文提示
+    - lua_processor@*keke_wubi_rare_guide   #`键引导生僻字：本次组字临时放行，上屏后恢复
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - table_translator
+    - table_translator@keke_wubi_pinyin       #z引导临时拼音
+    - lua_translator@*keke_wubi_command_translator
+    - lua_translator@*keke_wubi_fuzzy_z
+    - lua_translator@*keke_wubi_english_hint  #英文提示模式（右Shift开启）
+
+  filters:
+    - lua_filter@*keke_wubi_en_mode_filter  #英文直通态：只放行 ASCII 候选
+    - lua_filter@*keke_wubi_charset_filter  #通用规范汉字表8105字脚本
+    - lua_filter@*keke_wubi_length_filter  #第几码开始在候选框里提示后续编码的脚本
+#     以下两项设置，是对“单字”的处理，需要相应功能就把最前面的 # 去掉，重新部署。注：存在覆盖，应该二选一，不要都用！
+#    - lua_filter@*keke_wubi_char_prior     #候选框里“单字在前”
+#    - lua_filter@*keke_wubi_char_only      #候选框里“只显示单字”，此功能会把“单字在前覆盖”，慎选！
+
+translator:
+  dictionary: keke_wubi_98
+  enable_charset_filter: false  # 保持 false：生僻字过滤交给lua_filter@*keke_wubi_charset_filter，否则按 ` 查不全
+  enable_user_dict: false
+  enable_sentence: false      #整句输入
+  enable_completion: true      #候选框编码提示的“总开关”，手机上建议为 true
+
+# z 引导临时拼音（数据本体在 keke_wubi_dict/keke_wubi_global_pinyin.dict.yaml）
+keke_wubi_pinyin:
+  dictionary: keke_wubi_pinyin
+  tags: [keke_pinyin]       #只接 keke_pinyin 标签的段（见下方 recognizer）
+  enable_completion: true    #开补全才能「打前缀出词」：zwom→我/我们
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 0       #不额外加权：拼音按 translators 声明顺序，排在五笔之后、万能Z 之前
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+  initials: "abcdefghijklmnopqrstuvwxyz"
+  auto_select: false              #此项改成 true 四码唯一时上屏
+  auto_select_pattern: "^[a-y]{4}$"
+  min_code_length_for_completion: 3      #此处设置第几码开始在候选框里提示后续编码，手机上建议为 1
+
+switches:
+  - name: extended_charset
+    states: [ 常用字词, 支持生僻字 ]
+  - name: full_shape
+    states: [ 半角符号, 全角符号 ]
+  - name: ascii_punct
+    states: [ 中文标点, 英文标点 ]
+  - name: fuzzy_z
+    reset: 1   #1为万能z常开且不在F4菜单显示；改 0 可关闭
+  # states 第三项为空串，用于消除 F4 菜单空白行（角标仍只取前两项）
+  - name: keke_rare_once
+    reset: 0
+    states: [ "", "临时生僻字", "" ]
+  - name: keke_semi_en
+    reset: 0
+    states: [ "", "临时英文", "" ]
+
+punctuator:
+  import_preset: default
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default
+  patterns:
+    keke_pinyin: "^z[a-z]+$"

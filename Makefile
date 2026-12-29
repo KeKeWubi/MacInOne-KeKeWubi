@@ -22,8 +22,10 @@ OPENCC_DATA = data/opencc/TSCharacters.ocd2 \
 	data/opencc/TSPhrases.ocd2 \
 	data/opencc/t2s.json
 SPARKLE_FRAMEWORK = Frameworks/Sparkle.framework
-PACKAGE = package/Squirrel.pkg
-DEPS_CHECK = $(RIME_LIBRARY) $(PLUM_DATA) $(OPENCC_DATA) $(SPARKLE_FRAMEWORK)
+APP_NAME = 可可五笔
+RELEASE_APP = $(DERIVED_DATA_PATH)/Build/Products/Release/$(APP_NAME).app
+PACKAGE = package/KeKeWuBi.pkg
+DEPS_CHECK = $(RIME_LIBRARY) $(PLUM_DATA) $(OPENCC_DATA)
 
 OPENCC_DATA_OUTPUT = librime/share/opencc/*.*
 PLUM_DATA_OUTPUT = plum/output/*.*
@@ -103,37 +105,16 @@ release: $(DEPS_CHECK)
 	mkdir -p $(DERIVED_DATA_PATH)
 	bash package/add_data_files
 	xcodebuild -project Squirrel.xcodeproj -configuration Release -scheme Squirrel -derivedDataPath $(DERIVED_DATA_PATH) $(BUILD_SETTINGS) build
+	bash keke-bundle.sh "$(RELEASE_APP)"
 
 debug: $(DEPS_CHECK)
 	mkdir -p $(DERIVED_DATA_PATH)
 	bash package/add_data_files
 	xcodebuild -project Squirrel.xcodeproj -configuration Debug -scheme Squirrel -derivedDataPath $(DERIVED_DATA_PATH)  $(BUILD_SETTINGS) build
-
-.PHONY: sparkle copy-sparkle-framework
-
-$(SPARKLE_FRAMEWORK):
-	git submodule update --init --recursive Sparkle
-	$(MAKE) sparkle
-
-sparkle:
-	xcodebuild -project Sparkle/Sparkle.xcodeproj -configuration Release $(BUILD_SETTINGS) build
-	$(MAKE) copy-sparkle-framework
-
-package/generate_keys:
-	xcodebuild -project Sparkle/Sparkle.xcodeproj -scheme generate_keys -configuration Release -derivedDataPath Sparkle/build $(BUILD_SETTINGS) build
-	cp Sparkle/build/Build/Products/Release/generate_keys package/
-
-package/sign_update:
-	xcodebuild -project Sparkle/Sparkle.xcodeproj -scheme sign_update -configuration Release -derivedDataPath Sparkle/build $(BUILD_SETTINGS) build
-	cp Sparkle/build/Build/Products/Release/sign_update package/
-
-copy-sparkle-framework:
-	mkdir -p Frameworks
-	cp -RP Sparkle/build/Release/Sparkle.framework Frameworks/
+	bash keke-bundle.sh "$(DERIVED_DATA_PATH)/Build/Products/Debug/$(APP_NAME).app"
 
 clean-sparkle:
 	rm -rf Frameworks/* > /dev/null 2>&1 || true
-	rm -rf Sparkle/build > /dev/null 2>&1 || true
 
 .PHONY: package archive
 
@@ -143,20 +124,20 @@ ifdef DEV_ID
 endif
 	bash package/make_package "$(DERIVED_DATA_PATH)"
 ifdef DEV_ID
-	productsign --sign "Developer ID Installer: $(DEV_ID)" package/Squirrel.pkg package/Squirrel-signed.pkg
-	rm package/Squirrel.pkg
-	mv package/Squirrel-signed.pkg package/Squirrel.pkg
-	xcrun notarytool submit package/Squirrel.pkg --keychain-profile "$(DEV_ID)" --wait
-	xcrun stapler staple package/Squirrel.pkg
+	productsign --sign "Developer ID Installer: $(DEV_ID)" package/KeKeWuBi.pkg package/KeKeWuBi-signed.pkg
+	rm package/KeKeWuBi.pkg
+	mv package/KeKeWuBi-signed.pkg package/KeKeWuBi.pkg
+	xcrun notarytool submit package/KeKeWuBi.pkg --keychain-profile "$(DEV_ID)" --wait
+	xcrun stapler staple package/KeKeWuBi.pkg
 endif
 
 package: release $(PACKAGE)
 
-archive: package package/sign_update
+archive: package
 	bash package/make_archive
 
 DSTROOT = /Library/Input Methods
-SQUIRREL_APP_ROOT = $(DSTROOT)/Squirrel.app
+SQUIRREL_APP_ROOT = $(DSTROOT)/$(APP_NAME).app
 
 .PHONY: permission-check install-debug install-release
 
@@ -165,12 +146,12 @@ permission-check:
 
 install-debug: debug permission-check
 	rm -rf "$(SQUIRREL_APP_ROOT)"
-	cp -R $(DERIVED_DATA_PATH)/Build/Products/Debug/Squirrel.app "$(DSTROOT)"
+	cp -R $(DERIVED_DATA_PATH)/Build/Products/Debug/$(APP_NAME).app "$(DSTROOT)"
 	DSTROOT="$(DSTROOT)" RIME_NO_PREBUILD=1 bash scripts/postinstall
 
 install-release: release permission-check
 	rm -rf "$(SQUIRREL_APP_ROOT)"
-	cp -R $(DERIVED_DATA_PATH)/Build/Products/Release/Squirrel.app "$(DSTROOT)"
+	cp -R $(RELEASE_APP) "$(DSTROOT)"
 	DSTROOT="$(DSTROOT)" bash scripts/postinstall
 
 .PHONY: clean clean-deps
@@ -185,12 +166,10 @@ clean:
 	rm data/opencc/* > /dev/null 2>&1 || true
 
 clean-package:
-	rm -rf package/*appcast.xml > /dev/null 2>&1 || true
 	rm -rf package/*.pkg > /dev/null 2>&1 || true
 	rm -rf package/sign_update > /dev/null 2>&1 || true
 
 clean-deps:
 	$(MAKE) -C plum clean
-	$(MAKE) -C librime clean
 	rm -rf librime/dist > /dev/null 2>&1 || true
 	$(MAKE) clean-sparkle

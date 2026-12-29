@@ -1,3 +1,18 @@
+<a name="1.0.0"></a>
+## 1.0.0 (2026-12-29)
+
+可可五笔 macOS 版，基于[鼠须管 Squirrel](https://github.com/rime/squirrel) 1.1.2 定制。
+
+### 品牌与标识
+- 应用名 `可可五笔.app`，包标识 `kim.keke.InputMethod.KeKeWuBi`（不与官方鼠须管抢输入源）
+- 图标按 WinInOne 版的 k 字形重绘（`Rime.icon` + `RimeIcon.icns` 兜底）
+- 菜单/通知文案改为中文
+
+### 功能
+- 内置可可五笔 86 / 98 / 新世纪三套方案 + `z` 引导拼音，配置快照来自 `KeKeWubi/Rime-KeKeWuBi`
+- 去掉 Sparkle 自动更新，「检查更新」直接打开本仓库 Releases
+- 用户目录沿用 `~/Library/Rime`
+
 <a name="1.1.2"></a>
 ## 1.1.2 (2026-01-13)
 

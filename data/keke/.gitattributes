@@ -1,0 +1,9 @@
+# data/keke 是上游配置仓库的字节级快照：整个目录不做任何换行转换。
+# 原因：lua/keke_fuzzy_z_*.idx 头部带词库大小/校验，*.dict.yaml 被 CRLF 转一次就失配，
+# 而 .idx 自身也不允许被改。这里比上游仓库更严——连 txt/yaml 也不转换，
+# 保证 macOS / Windows 检出的字节与上游一致。
+* -text
+*.idx binary
+*.ico binary
+*.png binary
+*.zip binary

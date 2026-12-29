@@ -15,10 +15,9 @@ struct SquirrelApp {
   } else {
     try! FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false).appendingPathComponent("Rime", isDirectory: true)
   }
-  static let appDir = "/Library/Input Library/Squirrel.app".withCString { dir in
-    URL(fileURLWithFileSystemRepresentation: dir, isDirectory: false, relativeTo: nil)
-  }
-  static let logDir = FileManager.default.temporaryDirectory.appending(component: "rime.squirrel", directoryHint: .isDirectory)
+  // 用运行中 bundle 自己的路径注册输入源：装到 /Library/Input Methods 后即为此处
+  static let appDir = Bundle.main.bundleURL
+  static let logDir = FileManager.default.temporaryDirectory.appending(component: "rime.kekewubi", directoryHint: .isDirectory)
 
   // swiftlint:disable:next cyclomatic_complexity
   static func main() {
@@ -72,7 +71,19 @@ struct SquirrelApp {
           SquirrelApplicationDelegate.showMessage(msgText: NSLocalizedString("deploy_update", comment: ""))
           // Build all schemas in current directory
           var builderTraits = RimeTraits.rimeStructInit()
-          builderTraits.setCString("rime.squirrel-builder", to: \.app_name)
+          // 与正常启动时的 setupRime 保持一致：共享目录取 app 内 SharedSupport，
+          // 用户目录取 ~/Library/Rime。否则 --build 会落到 librime 的默认目录，
+          // 编译出来的 *.bin 不在用户会用到的地方（CI 自检也依赖这一点）。
+          if let sharedDir = Bundle.main.sharedSupportPath {
+            builderTraits.setCString(sharedDir, to: \.shared_data_dir)
+          }
+          try? FileManager.default.createDirectory(at: SquirrelApp.userDir, withIntermediateDirectories: true)
+          try? FileManager.default.createDirectory(at: SquirrelApp.logDir, withIntermediateDirectories: true)
+          builderTraits.setCString(SquirrelApp.userDir.path(), to: \.user_data_dir)
+          builderTraits.setCString(SquirrelApp.logDir.path(), to: \.log_dir)
+          builderTraits.setCString("KeKeWuBi", to: \.distribution_code_name)
+          builderTraits.setCString("可可五笔", to: \.distribution_name)
+          builderTraits.setCString("rime.kekewubi-builder", to: \.app_name)
           rimeAPI.setup(&builderTraits)
           rimeAPI.deployer_initialize(nil)
           _ = rimeAPI.deploy()
@@ -110,7 +121,7 @@ struct SquirrelApp {
 
       if NSApp.squirrelAppDelegate.problematicLaunchDetected() {
         print("Problematic launch detected!")
-        let args = ["Problematic launch detected! Squirrel may be suffering a crash due to improper configuration. Revert previous modifications to see if the problem recurs."]
+        let args = ["Problematic launch detected! 可可五笔 may be suffering a crash due to improper configuration. Revert previous modifications to see if the problem recurs."]
         let task = Process()
         task.executableURL = "/usr/bin/say".withCString { dir in
           URL(fileURLWithFileSystemRepresentation: dir, isDirectory: false, relativeTo: nil)
@@ -121,12 +132,12 @@ struct SquirrelApp {
         NSApp.squirrelAppDelegate.setupRime()
         NSApp.squirrelAppDelegate.startRime(fullCheck: false)
         NSApp.squirrelAppDelegate.loadSettings()
-        print("Squirrel reporting!")
+        print("可可五笔 reporting!")
       }
 
       // finally run everything
       app.run()
-      print("Squirrel is quitting...")
+      print("可可五笔 is quitting...")
       rimeAPI.finalize()
     }
     return
@@ -135,11 +146,11 @@ struct SquirrelApp {
   static let helpDoc = """
 Supported arguments:
 Perform actions:
-  --quit                     quit all Squirrel process
+  --quit                     quit all 可可五笔 processes
   --reload                   deploy
   --sync                     sync user data
   --build                    build all schemas in current directory
-Install Squirrel:
+Install 可可五笔:
   --install, --register-input-source    register input source
   --enable-input-source [source id...]  input source list optional
   --disable-input-source [source id...] input source list optional

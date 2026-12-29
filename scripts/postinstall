@@ -1,21 +1,44 @@
 #!/bin/bash
+#
+# 安装后：注册输入源 → 预编译 SharedSupport 里的可可方案 → 给当前用户启用并选中。
+# 流程与上游鼠须管一致，只是产品名换了（可可五笔.app / 可执行文件同名）。
 set -e
 
-login_user=`/usr/bin/stat -f%Su /dev/console`
-squirrel_app_root="${DSTROOT}/Squirrel.app"
-squirrel_executable="${squirrel_app_root}/Contents/MacOS/Squirrel"
-rime_package_installer="${squirrel_app_root}/Contents/MacOS/rime-install"
-rime_shared_data_path="${squirrel_app_root}/Contents/SharedSupport"
+login_user="$(/usr/bin/stat -f%Su /dev/console)"
 
-/usr/bin/sudo -u "${login_user}" /usr/bin/killall Squirrel > /dev/null || true
+# DSTROOT 在不同安装方式下含义不一样：
+#   - pkg 安装时是目标卷根（/），app 在 $DSTROOT/Library/Input Methods/ 下
+#   - 本地 make install 时调用方直接传 /Library/Input Methods
+# 所以按候选路径依次找，谁有可执行文件用谁。
+keke_app_root=""
+for candidate in \
+    "${DSTROOT%/}/Library/Input Methods/可可五笔.app" \
+    "${DSTROOT%/}/可可五笔.app" \
+    "/Library/Input Methods/可可五笔.app"; do
+    if [ -x "${candidate}/Contents/MacOS/可可五笔" ]; then
+        keke_app_root="${candidate}"
+        break
+    fi
+done
 
-"${squirrel_executable}" --register-input-source
+if [ -z "${keke_app_root}" ]; then
+    echo "postinstall: 找不到 可可五笔.app（DSTROOT=${DSTROOT}）" >&2
+    exit 1
+fi
+
+keke_executable="${keke_app_root}/Contents/MacOS/可可五笔"
+rime_shared_data_path="${keke_app_root}/Contents/SharedSupport"
+
+echo "postinstall: ${keke_app_root}"
+
+/usr/bin/sudo -u "${login_user}" /usr/bin/killall 可可五笔 > /dev/null 2>&1 || true
+
+"${keke_executable}" --register-input-source
 
 if [ -z "${RIME_NO_PREBUILD}" ]; then
-    pushd "${rime_shared_data_path}" > /dev/null
-    "${squirrel_executable}" --build
-    popd > /dev/null
-fi && (
-    /usr/bin/sudo -u "${login_user}" "${squirrel_executable}" --enable-input-source
-    /usr/bin/sudo -u "${login_user}" "${squirrel_executable}" --select-input-source
-)
+    # 预编译要把 SharedSupport 当工作目录（opencc 等资源用相对路径）
+    ( cd "${rime_shared_data_path}" && "${keke_executable}" --build )
+fi
+
+/usr/bin/sudo -u "${login_user}" "${keke_executable}" --enable-input-source
+/usr/bin/sudo -u "${login_user}" "${keke_executable}" --select-input-source

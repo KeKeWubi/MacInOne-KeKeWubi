@@ -10,7 +10,8 @@ lib/*
 data/opencc/
 data/plum/
 download/
-package/Squirrel*.pkg
+package/*.pkg
+package/*.sha256
 package/sign/*.pem
 package/test-*
 package/generate_keys

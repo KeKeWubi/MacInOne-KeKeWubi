@@ -1,184 +1,68 @@
-# How to Rime with Squirrel
+# 构建说明（可可五笔 macOS 版）
 
-> Instructions to build Squirrel - the Rime frontend for macOS
+面向开发者的最短路径。发行版的使用/安装说明见 [README.md](README.md)，
+上游鼠须管原始构建文档见 [INSTALL-squirrel.md](INSTALL-squirrel.md)。
 
-## Manually build and install Squirrel
+## 要求
 
-### Prerequisites
+- macOS 13 以上的构建机（CI 用 `macos-26`）
+- **Xcode 26**：`Rime.icon` 是 Icon Composer 资源包，Xcode 26 之前不认
+- 命令行工具：`xcodebuild`、`pkgbuild`、`curl`、`git`
 
-Install **Xcode 14.0** or above from App Store, to build Squirrel as a Universal
-app.
+## 一条命令
 
-Install **cmake**.
-
-Download from https://cmake.org/download/
-
-or install from [Homebrew](http://brew.sh/):
-
-``` sh
-brew install cmake
+```sh
+./action-build.sh archive
 ```
 
-or install from [MacPorts](https://www.macports.org/):
+它依次做：
 
-``` sh
-port install cmake
+1. `action-install.sh`：下载 librime 1.16 与 Sparkle 2.6.2 的**预编译通用二进制**，铺到 `librime/`、`Frameworks/`；再跑 `plum/rime-install` 拿 prelude 数据（`default.yaml`、`symbols.yaml`、`essay.txt` 等）。
+2. `make release`：`package/add_data_files` 把 `data/plum` 里的文件补进 Xcode 工程的 Copy Shared Support 阶段 → `xcodebuild` 出 `可可五笔.app` → `keke-bundle.sh` 合进可可配置（白名单清理 + 铺 `data/keke` + 兜底改 `schema_list` + 塞 icns 兜底 + 自检）。
+3. `make package`：`pkgbuild` 出 `package/KeKeWuBi.pkg`，装到 `/Library/Input Methods`，`PackageInfo` 里声明装完要注销。
+4. `make_archive`：复制成 `package/KeKeWuBi-<版本>.pkg` 并给 sha256。
+
+版本号来自 Xcode 工程的 `CURRENT_PROJECT_VERSION`（`xcrun agvtool`）。改版本只改这一处。
+
+## 本地装一次（调试用）
+
+```sh
+sudo make install-release
 ```
 
-### Checkout the code
+会覆盖 `/Library/Input Methods/可可五笔.app`，然后跑 `scripts/postinstall`（注册输入源 + 预编译 + 启用）。
 
-``` sh
-git clone --recursive https://github.com/rime/squirrel.git
+## 改配置
 
-cd squirrel
+配置不在手改的 yaml 里，而是 `data/keke` 这份快照：
+
+```sh
+tools/keke-sync.sh          # 按 data/keke/SOURCE 锁定的 commit 从上游同步
+tools/keke-sync.sh <sha>    # 临时试另一个 ref（会把这个 sha 写回 SOURCE）
 ```
 
-Optionally, checkout Rime plugins (a list of GitHub repo slugs):
+改完提交，CI 出的包就带上新配置。
 
-``` sh
-bash librime/install-plugins.sh rime/librime-sample # ...
+## 改图标
+
+```sh
+python3 tools/gen_icon.py                # 用 tools/WeaselSetup.ico 生成 logo.svg + RimeIcon.icns
+python3 tools/gen_icon.py 别的图标.ico     # 换源
 ```
 
-Popular plugins include [librime-lua](https://github.com/hchunhui/librime-lua), [librime-octagram](https://github.com/lotem/librime-octagram) and [librime-predict](https://github.com/rime/librime-predict)
+脚本会重绘 `Rime.icon/Assets/logo.svg`（铺满画布的黄色底 + 黑色 k）和
+`resources/RimeIcon.icns`（旧系统兜底），并输出 `tools/icon-preview.png` 供肉眼核对。
+`Rime.icon/icon.json` 是手写的图层描述（单图层、无 glass、无系统色填充），
+换颜色/圆角效果改它，别让脚本覆盖。
 
-### Shortcut: get the latest librime release
+## 不签名的情况
 
-You have the option to skip the following two sections - building Boost and
-librime, by downloading the latest librime binary from GitHub releases.
+不传 `DEV_ID` 就是未签名包：能装、能跑，但下载后要先在「隐私与安全性」里放行。
+要签名/公证：
 
-``` sh
-bash ./action-install.sh
+```sh
+make package DEV_ID="你的 Developer ID 名称"
 ```
 
-When this is done, you may move on to [Build Squirrel](#build-squirrel).
-
-### Install Boost C++ libraries
-
-Choose one of the following options.
-
-**Option:** Download and install from source.
-
-``` sh
-export BUILD_UNIVERSAL=1
-
-bash librime/install-boost.sh
-
-export BOOST_ROOT="$(pwd)/librime/deps/boost-1.84.0"
-```
-
-Let's set `BUILD_UNIVERSAL` to tell `make` that we are building Boost as
-universal macOS binaries. Skip this if building only for the native architecture.
-
-After Boost source code is downloaded and a few compiled libraries are built,
-be sure to set shell variable `BOOST_ROOT` to its top level directory as above.
-
-You may also set `BOOST_ROOT` to an existing Boost source tree before this step.
-
-**Option:** Install the current version form Homebrew:
-
-``` sh
-brew install boost
-```
-
-**Note:** with this option, the built Squirrel.app is not portable because it
-links to locally installed libraries from Homebrew.
-
-Learn more about the implications of this at
-https://github.com/rime/librime/blob/master/README-mac.md#install-boost-c-libraries
-
-**Option:** Install from [MacPorts](https://www.macports.org/):
-
-``` sh
-port install boost -no_static
-```
-
-### Build Squirrel
-
-* Make sure you have updated all the dependencies. If you cloned squirrel with the command in this guide, you've already done it. But if not, this command will update submodules.
-
-```
-git submodule update --init --recursive
-```
-
-* There are a few environmental variables that you can define. Here's a list and possible values they may take:
-
-``` sh
-export BOOST_ROOT="path_to_boost" # required
-export DEV_ID="Your Apple ID name" # include this to codesign, optional
-export BUILD_UNIVERSAL=1 # set to build universal binary
-export PLUM_TAG=":preset” # or ":extra", optional, build with a set of plum formulae
-export ARCHS='arm64 x86_64' # optional, if not defined, only active arch is used
-export MACOSX_DEPLOYMENT_TARGET='13.0' # optional, lower version than 13.0 is not tested and may not work properly
-```
-
-* With all dependencies ready, build `Squirrel.app`:
-
-``` sh
-make
-```
-
-* You can either define the environment variables in your shell/terminal, or append them as arguments to the make command. For example:
-
-``` sh
-# for Universal macOS App
-make ARCHS='arm64 x86_64' BUILD_UNIVERSAL=1
-```
-
-## Install it on your Mac
-
-### Make Package
-
-Just add `package` after `make`
-
-```
-make package ARCHS='arm64'
-```
-
-Define `DEV_ID` to automatically handle code signing and [notarization](https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution) (Apple Developer ID needed)
-
-To make this work, you need a `Developer ID Installer: (your name/org)` and set your name/org as `DEV_ID` env variable. 
-
-To make notarization work, you also need to save your credential under the same name as above.
-
-```
-xcrun notarytool store-credentials 'your name/org'
-```
-
-You **don't** need to define `DEV_ID` if you don't intend to distribute the package.
-
-### Directly Install
-
-**You might need to precede with sudo, and without a logout, the App might not work properly. Direct install is not very recommended.**
-
-Once built, you can install and try it live on your Mac computer:
-
-``` sh
-# Squirrel as a Universal app
-make install
-```
-
-## Clean Up Artifacts
-
-After installation or after a failed attempt, you may want to start over. Before you do so, **make sure you have cleaned up artifacts from previous build.**
-
-To clean **Squirrel** artifacts, without touching dependencies, run:
-
-``` sh
-make clean
-```
-
-To clean up **dependencies**, including librime, librime plugins, plum and sparkle, run:
-
-``` sh
-make clean-deps
-```
-
-To clean up **packages**, run:
-
-``` sh
-make clean-package
-```
-
-If you want to clean all above, do all.
-
-That's it, a verbal journal. Thanks for riming with Squirrel.
+需要钥匙串里已有 Developer ID Application / Installer 证书，且
+`xcrun notarytool` 存好了 app-specific password。
