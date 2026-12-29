@@ -67,8 +67,12 @@ struct SquirrelApp {
           }
           return true
         case "--build":
-          // Notification
-          SquirrelApplicationDelegate.showMessage(msgText: NSLocalizedString("deploy_update", comment: ""))
+          // 无界面环境（CI）里发系统通知没意义，还可能因为没有图形会话而报错，用环境变量关掉
+          let headlessBuild = ProcessInfo.processInfo.environment["KEKE_HEADLESS_BUILD"] != nil
+          if !headlessBuild {
+            // Notification
+            SquirrelApplicationDelegate.showMessage(msgText: NSLocalizedString("deploy_update", comment: ""))
+          }
           // Build all schemas in current directory
           var builderTraits = RimeTraits.rimeStructInit()
           // 与正常启动时的 setupRime 保持一致：共享目录取 app 内 SharedSupport，
@@ -84,9 +88,13 @@ struct SquirrelApp {
           builderTraits.setCString("KeKeWuBi", to: \.distribution_code_name)
           builderTraits.setCString("可可五笔", to: \.distribution_name)
           builderTraits.setCString("rime.kekewubi-builder", to: \.app_name)
+          print("[build] shared=\(builderTraits.shared_data_dir.map { String(cString: $0) } ?? "nil") "
+                + "user=\(builderTraits.user_data_dir.map { String(cString: $0) } ?? "nil") "
+                + "log=\(builderTraits.log_dir.map { String(cString: $0) } ?? "nil")")
           rimeAPI.setup(&builderTraits)
           rimeAPI.deployer_initialize(nil)
-          _ = rimeAPI.deploy()
+          let deployed = rimeAPI.deploy()
+          print("[build] deploy -> \(deployed)")
           return true
         case "--sync":
           DistributedNotificationCenter.default().postNotificationName(.init("SquirrelSyncNotification"), object: nil)

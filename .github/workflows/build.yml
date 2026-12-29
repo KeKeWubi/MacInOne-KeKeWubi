@@ -77,23 +77,34 @@ jobs:
           echo "✅ SharedSupport 内容检查通过"
 
       - name: 部署自检（真跑一次 rime 部署）
+        env:
+          KEKE_HEADLESS_BUILD: '1'   # 关掉 --build 里的系统通知，CI 没有图形会话
         run: |
           set -euo pipefail
           APP="build/Build/Products/Release/可可五笔.app"
           EXE="$APP/Contents/MacOS/可可五笔"
           SS="$APP/Contents/SharedSupport"
           rm -rf "$HOME/Library/Rime"
-          cd "$SS"
+          echo "== 二进制能不能跑："
+          "$EXE" --help | head -3 || true
+          echo "== 部署（cd 到 SharedSupport，跟用户实际启动时的 cwd 一致）"
+          set +e
           # 600 秒硬超时：一旦部署卡住，别让 job 挂 6 小时
-          perl -e 'alarm 600; exec @ARGV' "$EXE" --build || echo "⚠️ --build 返回非 0（看下面的产物判断）"
-          echo "--- 产物："
+          ( cd "$SS" && perl -e 'alarm 600; exec @ARGV' "$EXE" --build )
+          code=$?
+          set -e
+          echo "--build 退出码：$code"
+          echo "== 用户目录："
+          ls -la "$HOME/Library/Rime" || true
+          echo "== 产物："
           find "$HOME/Library/Rime" "$SS" -name '*.bin' 2>/dev/null | head -40
+          echo "== librime 日志（log_dir=$TMPDIR/rime.kekewubi）："
+          cat "$TMPDIR"/rime.kekewubi/*.log 2>/dev/null | tail -40 || true
+          cat "$HOME/Library/Rime/build.log" 2>/dev/null | tail -40 || true
           if find "$HOME/Library/Rime" -name 'keke_wubi_86.table.bin' | grep -q .; then
             echo "✅ 可可五笔 86 方案已成功编译到用户目录"
           else
             echo "❌ 没找到 keke_wubi_86.table.bin，部署失败"
-            echo "--- 部署日志："
-            cat "$HOME/Library/Rime/build.log" 2>/dev/null || true
             exit 1
           fi
 
