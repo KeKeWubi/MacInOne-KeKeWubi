@@ -80,30 +80,28 @@ jobs:
         env:
           KEKE_HEADLESS_BUILD: '1'   # 关掉 --build 里的系统通知，CI 没有图形会话
         run: |
-          set -euo pipefail
+          # 注意：这里不用 set -e —— 诊断命令（find/cat）失败不能把整步提前掐死
+          set -uo pipefail
           APP="build/Build/Products/Release/可可五笔.app"
           EXE="$APP/Contents/MacOS/可可五笔"
           SS="$APP/Contents/SharedSupport"
           rm -rf "$HOME/Library/Rime"
           echo "== 二进制能不能跑："
-          "$EXE" --help | head -3 || true
+          "$EXE" --help | head -3 || echo "（--help 失败）"
           echo "== 部署（cd 到 SharedSupport，跟用户实际启动时的 cwd 一致）"
-          set +e
-          # 600 秒硬超时：一旦部署卡住，别让 job 挂 6 小时
           ( cd "$SS" && perl -e 'alarm 600; exec @ARGV' "$EXE" --build )
           code=$?
-          set -e
           echo "--build 退出码：$code"
-          echo "== 用户目录："
-          ls -la "$HOME/Library/Rime" || true
-          echo "== 产物："
-          find "$HOME/Library/Rime" "$SS" -name '*.bin' 2>/dev/null | head -40
           echo "== --build 打点："
-          cat "$TMPDIR/keke-build-trace.txt" 2>/dev/null || echo "（没有打点文件：说明 --build 分支一次都没进）"
+          cat "${TMPDIR:-/tmp}/keke-build-trace.txt" 2>/dev/null || echo "（没有打点文件：--build 分支一次都没进）"
+          echo "== 用户目录："
+          ls -la "$HOME/Library/Rime" 2>/dev/null || echo "（用户目录不存在）"
+          echo "== 产物："
+          find "$HOME/Library/Rime" "$SS" -name '*.bin' 2>/dev/null | head -40 || true
           echo "== librime 日志（log_dir=$TMPDIR/rime.kekewubi）："
           cat "$TMPDIR"/rime.kekewubi/*.log 2>/dev/null | tail -40 || true
           cat "$HOME/Library/Rime/build.log" 2>/dev/null | tail -40 || true
-          if find "$HOME/Library/Rime" -name 'keke_wubi_86.table.bin' | grep -q .; then
+          if find "$HOME/Library/Rime" -name 'keke_wubi_86.table.bin' 2>/dev/null | grep -q .; then
             echo "✅ 可可五笔 86 方案已成功编译到用户目录"
           else
             echo "❌ 没找到 keke_wubi_86.table.bin，部署失败"
