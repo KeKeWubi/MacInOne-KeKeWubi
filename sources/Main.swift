@@ -21,6 +21,10 @@ struct SquirrelApp {
 
   // swiftlint:disable:next cyclomatic_complexity
   static func main() {
+    setvbuf(stdout, nil, _IONBF, 0)   // CI 里 stdout 不是 tty，改成无缓冲，输出别被吞
+    if CommandLine.arguments.count > 1 {
+      kekeBuildLog("argv=\(CommandLine.arguments)")
+    }
     let rimeAPI: RimeApi_stdbool = rime_get_api_stdbool().pointee
 
     let handled = autoreleasepool {
@@ -67,6 +71,7 @@ struct SquirrelApp {
           }
           return true
         case "--build":
+          kekeBuildLog("进入 --build")
           // 无界面环境（CI）里发系统通知没意义，还可能因为没有图形会话而报错，用环境变量关掉
           let headlessBuild = ProcessInfo.processInfo.environment["KEKE_HEADLESS_BUILD"] != nil
           if !headlessBuild {
@@ -88,13 +93,14 @@ struct SquirrelApp {
           builderTraits.setCString("KeKeWuBi", to: \.distribution_code_name)
           builderTraits.setCString("可可五笔", to: \.distribution_name)
           builderTraits.setCString("rime.kekewubi-builder", to: \.app_name)
-          print("[build] shared=\(builderTraits.shared_data_dir.map { String(cString: $0) } ?? "nil") "
-                + "user=\(builderTraits.user_data_dir.map { String(cString: $0) } ?? "nil") "
-                + "log=\(builderTraits.log_dir.map { String(cString: $0) } ?? "nil")")
+          let sharedPath = builderTraits.shared_data_dir.map { String(cString: $0) } ?? "nil"
+          let userPath = builderTraits.user_data_dir.map { String(cString: $0) } ?? "nil"
+          let logPath = builderTraits.log_dir.map { String(cString: $0) } ?? "nil"
+          kekeBuildLog("shared=\(sharedPath) user=\(userPath) log=\(logPath)")
           rimeAPI.setup(&builderTraits)
           rimeAPI.deployer_initialize(nil)
           let deployed = rimeAPI.deploy()
-          print("[build] deploy -> \(deployed)")
+          kekeBuildLog("deploy -> \(deployed)")
           return true
         case "--sync":
           DistributedNotificationCenter.default().postNotificationName(.init("SquirrelSyncNotification"), object: nil)
@@ -103,6 +109,7 @@ struct SquirrelApp {
           print(helpDoc)
           return true
         default:
+          kekeBuildLog("未知参数 \(args[1])，按正常启动处理")
           break
         }
       }
@@ -149,6 +156,20 @@ struct SquirrelApp {
       rimeAPI.finalize()
     }
     return
+  }
+
+  /// --build 的打点：stderr 无缓冲，CI 日志里不会丢；同时也落一份到临时文件方便排查
+  private static func kekeBuildLog(_ message: String) {
+    let line = "[build] \(message)\n"
+    FileHandle.standardError.write(Data(line.utf8))
+    let file = FileManager.default.temporaryDirectory.appending(component: "keke-build-trace.txt")
+    if let handle = try? FileHandle(forWritingTo: file) {
+      handle.seekToEndOfFile()
+      handle.write(Data(line.utf8))
+      try? handle.close()
+    } else {
+      try? Data(line.utf8).write(to: file)
+    }
   }
 
   static let helpDoc = """

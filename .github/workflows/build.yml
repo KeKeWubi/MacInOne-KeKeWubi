@@ -98,6 +98,8 @@ jobs:
           ls -la "$HOME/Library/Rime" || true
           echo "== 产物："
           find "$HOME/Library/Rime" "$SS" -name '*.bin' 2>/dev/null | head -40
+          echo "== --build 打点："
+          cat "$TMPDIR/keke-build-trace.txt" 2>/dev/null || echo "（没有打点文件：说明 --build 分支一次都没进）"
           echo "== librime 日志（log_dir=$TMPDIR/rime.kekewubi）："
           cat "$TMPDIR"/rime.kekewubi/*.log 2>/dev/null | tail -40 || true
           cat "$HOME/Library/Rime/build.log" 2>/dev/null | tail -40 || true
