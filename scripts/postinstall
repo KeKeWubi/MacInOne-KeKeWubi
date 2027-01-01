@@ -33,7 +33,14 @@ echo "postinstall: ${keke_app_root}"
 
 /usr/bin/sudo -u "${login_user}" /usr/bin/killall 可可五笔 > /dev/null 2>&1 || true
 
-"${keke_executable}" --register-input-source
+# 注册输入源：以登录用户身份跑（root 的 TIS 上下文不完整），并把结果打进安装日志。
+# 顺便让 LaunchServices 认一下这个 bundle，避免系统没扫到它。
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -f "${keke_app_root}" > /dev/null 2>&1 || true
+if ! /usr/bin/sudo -u "${login_user}" "${keke_executable}" --register-input-source; then
+    echo "postinstall: 注册输入源失败——登录后手动执行一次：" >&2
+    echo "  sudo -u ${login_user} \"${keke_executable}\" --register-input-source" >&2
+fi
 
 if [ -z "${RIME_NO_PREBUILD}" ] && [ -n "${login_user}" ] &&
    [ "${login_user}" != "root" ] && [ "${login_user}" != "loginwindow" ]; then

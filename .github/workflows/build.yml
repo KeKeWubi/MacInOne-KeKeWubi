@@ -46,10 +46,12 @@ jobs:
           EXE="$APP/Contents/MacOS/可可五笔"
           SS="$APP/Contents/SharedSupport"
           test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
-
-          test -x "$EXE" || { echo "❌ 可执行文件不存在：$EXE"; exit 1; }
           test -f "$APP/Contents/Resources/RimeIcon.icns" || { echo "❌ 缺 RimeIcon.icns"; exit 1; }
           test -f "$APP/Contents/Resources/Assets.car" || { echo "❌ 缺 Assets.car（图标没编进去）"; exit 1; }
+          # 签名必须完整：keke-bundle.sh 往 bundle 里灌配置后重新 ad-hoc 签过，
+          # 一旦漏签或签完又被改，输入法在 macOS 上会登记失败（列表里不出现）
+          codesign --verify --deep --strict "$APP" || { echo "❌ 签名校验失败"; exit 1; }
+          if find "$APP" -name '._*' | grep -q .; then echo "❌ bundle 里有 AppleDouble 残留文件（._*）"; exit 1; fi
 
           plist="$APP/Contents/Info.plist"
           for kv in "CFBundleIdentifier:kim.keke.InputMethod.KeKeWuBi" \

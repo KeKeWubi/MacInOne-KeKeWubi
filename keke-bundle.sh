@@ -80,6 +80,16 @@ if [[ -f "${ROOT}/resources/RimeIcon.icns" ]]; then
 fi
 
 # 5) 自检 ------------------------------------------------------------------
+# 4.5) 清掉 AppleDouble 垃圾 + 重做签名 -------------------------------------
+#  xcodebuild 签完之后我们又往 bundle 里灌了大量文件，签名（seal）必然失效；
+#  签名不完整的输入法在 macOS 上会登记失败（表现为输入法列表里没有）。
+#  这里清掉 ._* 残留、抹掉 xattr，然后重新做一次 ad-hoc 签名。
+find "${APP}" -name '._*' -delete 2>/dev/null || true
+xattr -cr "${APP}" 2>/dev/null || true
+codesign --force --deep --sign - "${APP}"
+codesign --verify --deep --strict "${APP}" && echo "签名校验通过（ad-hoc）"
+
+# 5) 自检 ------------------------------------------------------------------
 failed=0
 for need in \
     default.yaml squirrel.yaml default.custom.yaml squirrel.custom.yaml \
